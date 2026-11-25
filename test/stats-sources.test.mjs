@@ -181,3 +181,21 @@ test("loadGeo: the site's own database wins; the shared one is only a fallback",
   await loadGeo(store, { fallback: async () => { fellBack = true; return null; } });
   assert.equal(fellBack, true);
 });
+
+// Every name the site answers at is "us" in Stats, including its own mirror
+// distribution's *.cloudfront.net name (seen as a referrer on example-site).
+test("siteOwnHosts lists every name a hosted site answers at", async () => {
+  const { siteOwnHosts, normalizeSite } = await import("../shared/site.mjs");
+  const site = normalizeSite({
+    siteId: "example-site",
+    site: { title: "S", baseUrl: "https://www.example-site.com", domain: "www.example-site.com" },
+    storage: {
+      driver: "prefix", prefix: "sites/example-site/", distributionDomain: "d0example0001.cloudfront.net",
+      mirrorDistributionIds: ["E0EXAMPLE00001"], mirrorDistributionDomains: ["d0example0002.cloudfront.net", "evil.example.com"],
+    },
+  });
+  assert.deepEqual(site.storage.mirrorDistributionDomains, ["d0example0002.cloudfront.net"], "only cloudfront names are kept");
+  assert.deepEqual(siteOwnHosts(site, { hostedDomain: "quickieweb.com" }), [
+    "www.example-site.com", "example-site.quickieweb.com", "d0example0002.cloudfront.net",
+  ], "the shared distribution's name is every tenant's, so it is not listed");
+});
