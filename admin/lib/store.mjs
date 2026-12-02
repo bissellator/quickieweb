@@ -22,7 +22,7 @@ import {
   ListObjectsV2Command, CopyObjectCommand, HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 import { CloudFrontClient, CreateInvalidationCommand } from "@aws-sdk/client-cloudfront";
-import { invalidationPaths } from "./invalidation.mjs";
+import { invalidationPaths, describePaths } from "./invalidation.mjs";
 
 import { keyFor, unkeyFor } from "../../shared/site.mjs";
 import { cacheControlFor, contentTypeFor } from "../../shared/object-policy.mjs";
@@ -288,8 +288,9 @@ export function storeFor(site) {
       //
       // Under the `buckets` driver the prefix is empty and the two are the same
       // string, so this is one code path rather than a special case.
-      // Exact paths, so a publish clears only what it changed; the wildcard is
-      // for a re-render of most of the site (lib/invalidation.mjs). It is scoped
+      // Exact paths, so a publish clears only what it changed; a folder with
+      // many changed files goes as one "<folder>/*" (billed as one path), and
+      // the site wildcard is for a re-render past 1000 (lib/invalidation.mjs). It is scoped
       // to THIS site: `/*` on a shared distribution would dump every other
       // tenant's cache.
       const wildcard = st.driver === "prefix" ? `/${st.prefix}*` : "/*";
@@ -302,9 +303,7 @@ export function storeFor(site) {
         },
       }));
       invalidation = res.Invalidation?.Id ?? null;
-      onLog(paths.length === 1 && paths[0].endsWith("*")
-        ? `invalidated ${paths[0]}`
-        : `invalidated ${paths.length} path(s)`);
+      onLog(`invalidated ${describePaths(paths)}`);
     }
 
     // A mirror is a distribution of the site's own (a custom domain) whose
@@ -324,7 +323,7 @@ export function storeFor(site) {
         },
       }));
       mirrors.push(res.Invalidation?.Id ?? null);
-      onLog(`invalidated ${paths.length === 1 && paths[0] === "/*" ? "/*" : `${paths.length} path(s)`} on ${id}`);
+      onLog(`invalidated ${describePaths(paths)} on ${id}`);
     }
 
     return { copied: copied.length, removed: removed.length, invalidation, mirrors };
